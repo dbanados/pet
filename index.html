@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ficha de mascota</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1b; --muted:#6b6a66; --line:#e6e4df; --accent:#1f5f8b; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#151514; --card:#1f1f1d; --ink:#f1f0ec; --muted:#a3a19b; --line:#33322f; --accent:#7cb4dd; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:520px; margin:0 auto; padding:24px 16px 48px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  .foto { width:100%; max-height:320px; object-fit:cover; display:block; background:var(--line); }
+  .head { padding:20px 20px 8px; }
+  .id { font:600 13px/1 ui-monospace,Menlo,monospace; color:var(--accent); letter-spacing:.04em; }
+  h1 { font-size:24px; line-height:1.2; margin:8px 0 0; }
+  dl { margin:0; padding:8px 20px 20px; }
+  .row { display:grid; grid-template-columns:120px 1fr; gap:12px; padding:10px 0; border-top:1px solid var(--line); }
+  dt { color:var(--muted); font-size:14px; }
+  dd { margin:0; white-space:pre-wrap; word-break:break-word; }
+  a { color:var(--accent); }
+  .msg { text-align:center; color:var(--muted); padding:48px 16px; }
+  .aviso { padding:16px 20px 20px; border-top:1px solid var(--line); }
+  .aviso p { margin:0 0 12px; font-weight:600; }
+  .btns { display:flex; gap:10px; }
+  .btn { flex:1; text-align:center; text-decoration:none; font-weight:600; padding:14px 10px; border-radius:10px; color:#fff; }
+  .tel { background:#1f5f8b; } .wa { background:#1e8e4e; }
+  footer { text-align:center; color:var(--muted); font-size:12px; margin-top:16px; }
+</style>
+</head>
+<body>
+<main>
+  <div id="app" class="msg">Cargando…</div>
+  <footer id="pie"></footer>
+</main>
+<script>
+/* ========= CONFIGURACIÓN =========
+   URL de tu Google Sheet publicada como CSV:
+   Archivo → Compartir → Publicar en la web → (hoja) → Valores separados por comas (.csv) → Publicar */
+const CSV_URL = "https://drive.google.com/file/d/1awW8Ks5Va4KxsO2ALIjuYtb_5fS3mqx1/view?usp=sharing";
+const TITULO_PIE = "Registro de mascotas";
+const CODIGO_PAIS = "56";   // se antepone si el teléfono viene sin código de país
+
+/* Columnas que se muestran (encabezado en la planilla → etiqueta en la ficha).
+   Los encabezados no distinguen mayúsculas ni tildes (Sexo = sexo, fecha_Ingreso = fecha_ingreso).
+   'id', 'nombre' y 'foto' se usan aparte; 'publico' = no oculta la ficha. */
+const CAMPOS = [
+  ["categoria", "Especie"],
+  ["sexo", "Sexo"],
+  ["responsable", "Responsable"],
+  ["contacto", "Contacto"],
+  ["fecha_ingreso", "Fecha de ingreso"],
+];
+/* ================================== */
+
+const app = document.getElementById("app");
+document.getElementById("pie").textContent = TITULO_PIE;
+
+function idDesdeUrl() {
+  // Acepta  …/?INV-001   …/?id=INV-001   …/#INV-001
+  const q = location.search.slice(1), h = location.hash.slice(1);
+  const p = new URLSearchParams(q);
+  return decodeURIComponent(p.get("id") || (q.includes("=") ? "" : q) || h).trim();
+}
+
+function parseCSV(t) {
+  const filas = []; let fila = [], campo = "", comillas = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (comillas) {
+      if (c === '"') { if (t[i + 1] === '"') { campo += '"'; i++; } else comillas = false; }
+      else campo += c;
+    } else if (c === '"') comillas = true;
+    else if (c === ",") { fila.push(campo); campo = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && t[i + 1] === "\n") i++;
+      fila.push(campo); filas.push(fila); fila = []; campo = "";
+    } else campo += c;
+  }
+  if (campo !== "" || fila.length) { fila.push(campo); filas.push(fila); }
+  return filas;
+}
+
+const norm = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
+
+function el(tag, cls, texto) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (texto != null) e.textContent = texto;
+  return e;
+}
+
+function telefono(v) {
+  let d = (v || "").replace(/\D/g, "");
+  if (!d) return "";
+  if (d.length === 9 && d.startsWith("9")) d = CODIGO_PAIS + d;   // celular chileno sin código
+  return d.length >= 10 ? d : "";
+}
+
+function valorEnlazado(v, k) {
+  const dd = el("dd");
+  if (k === "contacto" && telefono(v)) {
+    const t = telefono(v), a = el("a", null, "+" + t); a.href = "tel:+" + t; dd.append(a); return dd;
+  }
+  if (/^https:\/\//i.test(v)) { const a = el("a", null, v); a.href = v; a.rel = "noopener"; dd.append(a); }
+  else if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { const a = el("a", null, v); a.href = "mailto:" + v; dd.append(a); }
+  else dd.textContent = v;
+  return dd;
+}
+
+function mostrar(r, id) {
+  const card = el("div", "card");
+  if (/^https:\/\//i.test(r.foto || "")) {
+    const img = el("img", "foto"); img.src = r.foto; img.alt = r.nombre || id; img.loading = "lazy";
+    card.append(img);
+  }
+  const head = el("div", "head");
+  head.append(el("div", "id", r.id || id), el("h1", null, r.nombre || "Sin nombre"));
+  card.append(head);
+  const dl = el("dl");
+  for (const [k, etiqueta] of CAMPOS) {
+    const v = (r[k] || "").trim();
+    if (!v) continue;
+    const row = el("div", "row");
+    row.append(el("dt", null, etiqueta), valorEnlazado(v, k));
+    dl.append(row);
+  }
+  card.append(dl);
+  const t = telefono(r.contacto);
+  if (t) {
+    const av = el("div", "aviso");
+    const quien = r.responsable ? ` Avísale a ${r.responsable}.` : "";
+    av.append(el("p", null, `¿Encontraste a ${r.nombre || "esta mascota"}?${quien}`));
+    const btns = el("div", "btns");
+    const a1 = el("a", "btn tel", "Llamar"); a1.href = "tel:+" + t;
+    const a2 = el("a", "btn wa", "WhatsApp"); a2.rel = "noopener";
+    a2.href = "https://wa.me/" + t + "?text=" + encodeURIComponent(`Hola, encontré a ${r.nombre || "tu mascota"} (${r.id || ""}).`);
+    btns.append(a1, a2); av.append(btns); card.append(av);
+  }
+  app.className = ""; app.replaceChildren(card);
+  document.title = (r.nombre || id) + " · " + TITULO_PIE;
+}
+
+function mensaje(t) { app.className = "msg"; app.textContent = t; }
+
+(async () => {
+  const id = idDesdeUrl();
+  if (!id) return mensaje("Escanea el código QR de una etiqueta para ver su ficha.");
+  try {
+    const res = await fetch(CSV_URL + (CSV_URL.includes("?") ? "&" : "?") + "t=" + Date.now());
+    if (!res.ok) throw new Error(res.status);
+    const filas = parseCSV(await res.text());
+    const cab = (filas.shift() || []).map(norm);
+    const reg = filas.map(f => Object.fromEntries(cab.map((c, i) => [c, (f[i] || "").trim()])));
+    const r = reg.find(x => (x.id || "").toLowerCase() === id.toLowerCase());
+    if (!r || /^(no|false|0)$/i.test(r.publico || "")) return mensaje(`No hay ficha pública para «${id}».`);
+    mostrar(r, id);
+  } catch (e) {
+    mensaje("No se pudo cargar la información. Intenta de nuevo en un momento.");
+  }
+})();
+</script>
+</body>
+</html>
